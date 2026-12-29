@@ -4,7 +4,7 @@ use anyhow::Result;
 
 type Context<'a> = poise::Context<'a, (), anyhow::Error>;
 
-fn ephemeral(content: &'static str) -> poise::CreateReply {
+fn ephemeral(content: &'static str) -> poise::CreateReply<'static> {
     poise::CreateReply::default()
         .content(content)
         .ephemeral(true)
@@ -51,10 +51,10 @@ async fn timeout(
     let mut member = ctx.http().get_member(guild_id, target).await?;
 
     let builder = serenity::EditMember::new()
-        .disable_communication_until_datetime(expire_time)
+        .disable_communication_until(expire_time)
         .audit_log_reason(&reason);
 
-    member.edit(ctx, builder).await?;
+    member.edit(ctx.http(), builder).await?;
 
     let resp = format!("Timed {} out for `{duration}`.", member.display_name());
     ctx.say(resp).await?;
@@ -70,7 +70,7 @@ async fn register(ctx: Context<'_>) -> Result<()> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
-    let token = std::env::var("TOKEN").unwrap();
+    let token = serenity::Token::from_env("TOKEN").unwrap();
 
     let framework = poise::Framework::builder()
         .options(poise::FrameworkOptions {
@@ -81,11 +81,10 @@ async fn main() -> Result<()> {
             },
             ..Default::default()
         })
-        .setup(|_, _, _| Box::pin(async move { Ok(()) }))
         .build();
 
-    let mut client = serenity::Client::builder(&token, serenity::GatewayIntents::empty())
-        .framework(framework)
+    let mut client = serenity::Client::builder(token, serenity::GatewayIntents::empty())
+        .framework(Box::new(framework) as _)
         .await?;
 
     client.start().await?;
